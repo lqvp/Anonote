@@ -1,110 +1,57 @@
 # Anonote
 
-シンプルなFlask製BBS（掲示板）アプリケーション
+TypeScript/Express 製の極小 BBS です。匿名投稿、管理者ログイン、IP ブロック、カスタム絵文字、リアクションなど Flask 版で提供していた機能をそのまま引き継ぎつつ、バックエンドを完全に TypeScript 化しました。
 
-## 概要
+## 主な機能
+- 匿名投稿 + 管理者投稿（最大 1000 件。超過分は FIFO で削除）
+- 返信・リノート風投稿
+- 管理者ログイン / ログアウト・投稿削除
+- IP ブロックと解除
+- カスタム絵文字アップロード（`static/emojis` に保存）
+- 投稿へのリアクション（Cookie で 1 投稿 1 リアクション）
+- CSRF 対策（`csurf`）とセッションログイン
 
-- ユーザー投稿機能（匿名投稿可）
-- 投稿の自動全削除（1000件超過時）
-- 管理者ページ（ログイン制）
-- 投稿の削除（管理者のみ）
-- IPアドレスによる投稿ブロック（管理者のみ）
-- パスワードハッシュ化保存
-- SQLAlchemyによるORM
-- Flask-Loginによる認証
+## 技術スタック
+- Node.js 18+ / TypeScript 5
+- Express 4 + Nunjucks（テンプレートは既存の Jinja2 風レイアウトを再利用）
+- TypeORM + SQLite（`instance/anonote.sqlite`）
+- connect-sqlite3 によるセッション永続化
+- multer による画像アップロード
 
-## 生い立ち
+## 環境変数
+`.env` に設定するか、直接環境変数を与えてください。
 
+| 変数名 | 必須 | 説明 |
+| --- | --- | --- |
+| `PORT` | 任意 | HTTP ポート（既定: `5000`） |
+| `SESSION_SECRET` | 推奨 | セッション署名キー。未設定時は `SECRET_KEY`、さらに未設定ならランダム生成 |
+| `SECRET_KEY` | 推奨 | CSRF 等で使用。Flask 版互換 |
+| `ADMIN_USERNAME` | 推奨 | 初回起動時に作成される管理者ユーザー名（10 文字以内） |
+| `ADMIN_PASSWORD` | 推奨 | 上記ユーザーの平文パスワード（bcrypt でハッシュ化され保存） |
+| `DATABASE_FILE` | 任意 | SQLite ファイル名（既定: `anonote.sqlite`） |
+| `TRUST_X_FORWARDED_FOR` | 任意 | `true/1/yes` のいずれかで `X-Forwarded-For` を信頼 |
 
-このアプリケーションは **Flask の学習の一環** として作成しました。  
+`.env.example` をコピーして編集するとスムーズです。
 
-学習の目的としては、以下のような点があります。  
+起動時に `ADMIN_USERNAME` と `ADMIN_PASSWORD` が設定されていれば管理者アカウントを自動作成します。どちらかが欠け、かつ管理者が一人も存在しない場合は警告のみが表示されます。
 
-- Python と Flask の基本的な使い方を身につける  
-- データベース（SQLAlchemy）やユーザー認証（Flask-Login）の実装に慣れる  
-- Webアプリに最低限必要な「投稿」「認証」「管理」の流れを一通り体験する  
-
----
-
-また、元々私が **Misskey** という分散型ミニブログ用オープンソースソフトウェアに興味を持ち、 プログラミングを始めたという経緯もあります。  
-
-そのため、この掲示板アプリには **Misskeyっぽい要素** がちょくちょくあるかもしれません。  
-ぜひ探してみてください！
-
-## セットアップ手順
-
-### 1. リポジトリのクローン
-
+## セットアップ
 ```bash
-git clone https://github.com/newhonke/flask_bbs.git
-cd flask_bbs
+npm install
+npm run dev
 ```
+- 開発時は http://localhost:5000 にアクセス
+- 本番起動は `npm run build && npm start`
 
-### 2. 依存パッケージのインストール
+## データディレクトリ
+- `instance/anonote.sqlite`: アプリ本体の SQLite DB
+- `instance/sessions.sqlite`: セッションストア
+- `static/emojis`: 管理画面からアップロードした絵文字ファイル
 
-```bash
-pip install -r requirements.txt
-```
-> `requirements.txt`がない場合は下記を参考にインストールしてください
-> 
-> ```
-> pip install flask flask_sqlalchemy flask_login werkzeug
-> ```
+## 既知の注意点
+- セッション Cookie を HTTPS で運用する場合は `NODE_ENV=production` とリバースプロキシの設定を忘れずに。
+- `TRUST_X_FORWARDED_FOR` を有効にする際はプロキシ経路を信頼できることを確認してください。
+- アップロード画像の上限は 200 KB です。必要に応じて `src/server.ts` の `multer` 設定を調整してください。
 
-### 3. SECRET_KEYの設定（本番環境推奨）
-
-PowerShellの場合（Windows）:
-```powershell
-setx SECRET_KEY "安全なランダム文字列"
-```
-
-Linux/Macの場合:
-```bash
-export SECRET_KEY="安全なランダム文字列"
-```
-
-> ローカル開発ではプロジェクト直下の `.env` ファイルに `SECRET_KEY` や `ADMIN_USERNAME` を記述しても読み込まれます（`python-dotenv` を使用）。本番では `.env` ではなく実際の環境変数を設定してください。
-
-### 4. 管理者アカウントの設定
-
-アプリケーションは **環境変数 `ADMIN_USERNAME` と `ADMIN_PASSWORD`** が設定されている場合に限り、初回起動時に管理者アカウントを自動作成します（ユーザー名は10文字以内）。
-
-PowerShellの場合（Windows）:
-```powershell
-setx ADMIN_USERNAME "your-admin"
-setx ADMIN_PASSWORD "very-strong-password"
-```
-
-Linux/Macの場合:
-```bash
-export ADMIN_USERNAME="your-admin"
-export ADMIN_PASSWORD="very-strong-password"
-```
-
-> `ADMIN_PASSWORD` は平文のままプロセス環境に残るため、使用後は必ずシェル履歴から削除してください。
-
-すでに管理者アカウントが存在する場合は再作成されません。別のアカウントを追加したい場合はアプリケーションにログインし、機能追加などで対応してください。
-
-### 5. アプリケーションの起動
-
-```bash
-python app.py
-```
-- http://127.0.0.1:5000/ を開いて無事に起動できているか確認しましょう。
-
-## 管理者機能
-
-- `/login` で管理者ログイン
-- `/admin` で投稿一覧・削除・IPブロックが可能
-
-## データベース
-
-- SQLite（`test.db`）を利用しています
-
-## 注意事項
-
-- 本番用デプロイを想定する場合は必ず `SECRET_KEY`・`ADMIN_USERNAME`・`ADMIN_PASSWORD` を安全に管理してください。
-- ログアウトや管理操作はすべて POST + CSRF トークンで保護されています。テンプレートを変更する際はトークン入力を削除しないよう注意してください。
-- 逆プロキシ配下で `X-Forwarded-For` を信頼したい場合は `TRUST_X_FORWARDED_FOR=true` を環境変数に設定してください（デフォルトは信頼しません）。
-- 開発時のみ `FLASK_DEBUG=1` を設定すると Flask デバッガが有効になります。**本番でのデバッグモードは厳禁です。**
-- IPブロックや削除機能は管理者のみ利用できます。
+## 旧 Flask 版について
+`app.py` や `requirements.txt` は互換性維持のため残していますが、バックエンドは TypeScript 実装が正と考えてください。Flask 版はサポート対象外です。
